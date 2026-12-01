@@ -581,7 +581,7 @@ tbody tr:hover{background:var(--paper-2)}
    the device, so a dropped connection never costs a candidate a paper. */
 var CLOUD_CONFIG = {
   gateway: 'https://superagent-7d326847.base44.app/functions/examSync',
-  room: 'lab',
+  room: 'main',
   pollMs: 4000
 };
 
@@ -1930,77 +1930,5 @@ function downloadMyResult(){
   openPrintWindow(html);
 }
 </script>
-<!-- ===== LIVE TEST SEED ===== -->
-<script>
-(function () {
-  function makeQuestion(subject, i) {
-    var a = 11 + ((i * 37) % 89);
-    var b = 13 + ((i * 61) % 79);
-    var answer = a + b;
-    var wrong = [answer + 1, answer - 1, answer + 10];
-    var slot = i % 4;
-    var opts = [];
-    var w = 0;
-    for (var s = 0; s < 4; s++) {
-      if (s === slot) opts.push(String(answer));
-      else opts.push(String(wrong[w++]));
-    }
-    return {
-      id: 'lab-' + subject.toLowerCase().replace(/[^a-z]/g, '').slice(0, 4) + '-' + i,
-      q: subject + ' · item ' + i + ' — what is ' + a + ' + ' + b + '?',
-      opts: opts,
-      ans: slot,
-      diff: ['easy', 'medium', 'hard'][i % 3],
-      byTeacher: true,
-      created: Date.now()
-    };
-  }
-
-  function seed() {
-    var current;
-    try { current = JSON.parse(localStorage.getItem('jamb_custom_bank') || '{}') || {}; } catch (e) { current = {}; }
-
-    var bank = {};
-    var touched = 0;
-    ALL_SUBJECTS.forEach(function (s) {
-      var n = NEED[s] || 40;
-      if ((current[s] || []).length >= n) { bank[s] = current[s]; return; }
-      var list = [];
-      for (var i = 1; i <= n; i++) list.push(makeQuestion(s, i));
-      bank[s] = list;
-      touched++;
-    });
-
-    if (!touched) return;
-
-    try { localStorage.setItem('jamb_custom_bank', JSON.stringify(bank)); } catch (e) {}
-    CLOUD.pushBank(bank);
-    try { fillSubjectSelects(); updatePoolInfo(); renderBankCounts(); } catch (e) {}
-    console.log('[test seed] loaded questions for ' + touched + ' subject(s)');
-  }
-
-  function openExam() {
-    try { localStorage.setItem('jamb_questions_visible', '1'); } catch (e) {}
-    CLOUD.pushState();
-    try { syncSwitches(); updatePoolInfo(); } catch (e) {}
-  }
-
-  function boot() {
-    var tries = 0;
-    var wait = setInterval(function () {
-      tries++;
-      if (CLOUD.rev() >= 0 || tries > 24) {
-        clearInterval(wait);
-        seed();
-        openExam();
-      }
-    }, 500);
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
-})();
-</script>
-
 </body>
 </html>

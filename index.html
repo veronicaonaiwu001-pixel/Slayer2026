@@ -211,8 +211,8 @@ tbody tr:hover{background:var(--paper-2)}
 .field-error{border-color:var(--accent)!important; box-shadow:0 0 0 3px var(--accent-wash)!important}
 #boot{
   position:fixed; inset:0; z-index:999; display:grid; place-items:center;
-  background:var(--paper); pointer-events:none;
-  perspective:900px; animation:bootOut .35s ease 1.1s forwards;
+  background:var(--paper);
+  perspective:900px; animation:bootOut .6s ease 2.4s forwards;
 }
 #boot .stage{transform-style:preserve-3d; text-align:center}
 #boot .capwrap{width:140px; height:140px; margin:0 auto 18px; perspective:600px; display:grid; place-items:center}
@@ -299,7 +299,6 @@ tbody tr:hover{background:var(--paper-2)}
     <div id="subjectReady"></div>
   </div>
 
-  <div id="startErrorBox" class="banner warn hidden" style="margin-top:8px"></div>
   <button onclick="startExam()" class="primary block" id="startBtn" style="margin-top:8px">Start UTME Exam →</button>
   <button onclick="openLeaderboard()" class="ghost block" style="margin-top:10px">🏆 View Leaderboard</button>
   <p class="small" style="text-align:center;margin-top:14px">If a subject says NOT READY, tell your teacher to add more questions.</p>
@@ -367,29 +366,28 @@ tbody tr:hover{background:var(--paper-2)}
 
     <div class="checkbox-row">
       <input type="checkbox" id="releaseToggle" onchange="toggleRelease()">
-      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="releaseToggle"><span>✅</span> <span>Release results to students</span></label>
+      <label style="margin:0" for="releaseToggle">✅ Release results to students</label>
     </div>
     <div class="checkbox-row">
       <input type="checkbox" id="leaderboardToggle" onchange="toggleLeaderboard()">
-      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="leaderboardToggle"><span>🏆</span> <span>Show public leaderboard to students</span></label>
+      <label style="margin:0" for="leaderboardToggle">🏆 Show public leaderboard to students</label>
     </div>
     <div class="checkbox-row">
       <input type="checkbox" id="questionsVisibleToggle" onchange="toggleQuestionsVisible()">
-      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="questionsVisibleToggle"><span>🔓</span> <span>Allow students to see questions (exam open)</span></label>
+      <label style="margin:0" for="questionsVisibleToggle">🔓 Allow students to see questions (exam open)</label>
     </div>
     <p class="small" style="margin-top:-6px">Off by default — keeps questions confidential. Switch this ON only during the official exam window.</p>
 
     <div class="flexwrap" style="margin:14px 0">
-      <button onclick="runSelfTest()"><span>🧪</span> <span>Self-Test</span></button>
-      <button onclick="generateAllTestQuestions()" class="gold"><span>🎲</span> <span>Seed Test Questions (All Subjects)</span></button>
+      <button onclick="runSelfTest()">🧪 Self-Test</button>
     </div>
     <div id="selfTestOut" class="small"></div>
 
     <div class="section-title">Dashboard</div>
     <div class="flexwrap" style="margin-top:4px">
-      <button onclick="openQuestionsScreen()" class="primary" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>✍️</span> <span>Questions &amp; Papers</span></button>
-      <button onclick="openMarksScreen()" class="primary" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>📊</span> <span>Results &amp; Marks</span></button>
-      <button onclick="openAnalyticsScreen()" class="gold" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>📈</span> <span>Analytics</span></button>
+      <button onclick="openQuestionsScreen()" class="primary" style="flex:1;min-width:160px;padding:20px">✍️ Questions &amp; Papers</button>
+      <button onclick="openMarksScreen()" class="primary" style="flex:1;min-width:160px;padding:20px">📊 Results &amp; Marks</button>
+      <button onclick="openAnalyticsScreen()" class="gold" style="flex:1;min-width:160px;padding:20px">📈 Analytics</button>
     </div>
     <p class="small" style="margin-top:10px">Questions &amp; Papers: add, bulk-add, blank-space, edit, tag difficulty, dedupe, A4 export, backups.<br>Results &amp; Marks: submissions table, edit marks, CSV export, release toggle.<br>Analytics: subject averages, pass rates, score distribution.</p>
 
@@ -574,174 +572,294 @@ tbody tr:hover{background:var(--paper-2)}
 
 </div>
 
-<!-- Firebase (compat SDK — works as plain <script> tags, no bundler needed) -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-/* ==================== FIREBASE DATA LAYER ====================
-   Question bank, results, used-phones and the release flag all live
-   in Firebase Realtime Database so every teacher/student device sees
-   the same data. The Realtime Database JS SDK queues writes while
-   offline and syncs automatically when the connection returns, so
-   normal app code below never has to special-case "no internet" —
-   it just calls DB.get()/DB.set() and keeps going.
-   The in-progress EXAM ITSELF (current question, timer, answers)
-   stays in localStorage only — see saveProgress()/checkResume() —
-   so a student never loses exam progress to a dropped connection. */
-const firebaseConfig = {
-  apiKey: "AIzaSyDIAxdtxZYoyjeY8Ci1miKw_4fiJr5pRFc",
-  authDomain: "keix-ngalogo-262.firebaseapp.com",
-  databaseURL: "https://keix-ngalogo-262-default-rtdb.firebaseio.com",
-  projectId: "keix-ngalogo-262",
-  storageBucket: "keix-ngalogo-262.firebasestorage.app",
-  messagingSenderId: "681425480972",
-  appId: "1:681425480972:web:2d28930709d77eb02d6d29",
-  measurementId: "G-QJHKRWZM6D"
-};
-var fbApp=null, fbDb=null, fbReady=false;
-if (typeof firebase !== "undefined") {
-  try{
-    fbApp=firebase.initializeApp(firebaseConfig);
-    fbDb=firebase.database();
-    fbReady=true;
-  }catch(e){ console.error("Firebase init failed:",e); }
-}
-
-var DB_KEYS={
-  bank:'jamb_custom_bank',
-  results:'jamb_results',
-  usedPhones:'jamb_used_phones',
-  released:'jamb_results_released',
-  leaderboardOn:'jamb_leaderboard_on'
+/* ==================== SHARED DATA LAYER ====================
+   The question bank, submissions, used phone numbers and the three exam
+   switches live in one shared store, so anything a teacher saves is on
+   every other device within a few seconds.
+   Only the paper in progress (question index, timer, answers) stays on
+   the device, so a dropped connection never costs a candidate a paper. */
+var CLOUD_CONFIG = {
+  gateway: 'https://superagent-7d326847.base44.app/functions/examSync',
+  room: 'lab',
+  pollMs: 4000
 };
 
-/* Connection badge — purely informational, never blocks anything */
-(function wireSyncBadge(){
-  if(!fbReady) return;
-  var badge=document.getElementById('syncBadge'), dot=document.getElementById('syncDot'), text=document.getElementById('syncText');
-  badge.classList.remove('hidden');
-  fbDb.ref('.info/connected').on('value', function(snap){
-    if(snap.val()===true){
-      dot.style.background='var(--green)'; text.textContent='Synced';
-      setTimeout(function(){ badge.classList.add('hidden'); },2000);
+var CLOUD = (function () {
+  var gateway = CLOUD_CONFIG.gateway;
+  var room = CLOUD_CONFIG.room;
+  var outboxKey = 'exam_outbox';
+  var rev = -1;
+  var live = null;
+  var lastBank = {};
+  var listeners = [];
+  var poller = null;
+  var adopted = false;
+  var inflight = 0;
+
+  function badge(ok) {
+    var box = document.getElementById('syncBadge');
+    var dot = document.getElementById('syncDot');
+    var txt = document.getElementById('syncText');
+    if (!box || !dot || !txt) return;
+    if (ok) {
+      if (live === true) return;
+      live = true;
+      dot.style.background = 'var(--green)';
+      txt.textContent = 'Synced';
+      box.classList.remove('hidden');
+      setTimeout(function () { if (live) box.classList.add('hidden'); }, 2000);
     } else {
-      dot.style.background='var(--amber)'; text.textContent='Not connected';
-      badge.classList.remove('hidden');
+      if (live === false) return;
+      live = false;
+      dot.style.background = 'var(--amber)';
+      txt.textContent = 'Offline — saved locally';
+      box.classList.remove('hidden');
     }
-  });
+  }
+
+  function raw(body) {
+    var out = {};
+    for (var k in body) out[k] = body[k];
+    out.room = room;
+    return fetch(gateway, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(out)
+    }).then(function (res) {
+      if (res.status === 429 || res.status >= 500) {
+        var err = new Error('busy');
+        err.busy = true;
+        throw err;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (data && data.error) throw new Error(data.error);
+      badge(true);
+      return data;
+    });
+  }
+
+  function outboxAdd(body) {
+    try {
+      var q = JSON.parse(localStorage.getItem(outboxKey) || '[]');
+      if (!Array.isArray(q)) q = [];
+      q.push(body);
+      if (q.length > 200) q = q.slice(-200);
+      localStorage.setItem(outboxKey, JSON.stringify(q));
+    } catch (e) {}
+  }
+
+  function outboxFlush() {
+    var q;
+    try { q = JSON.parse(localStorage.getItem(outboxKey) || '[]'); } catch (e) { q = []; }
+    if (!Array.isArray(q) || !q.length) return;
+    try { localStorage.setItem(outboxKey, '[]'); } catch (e) {}
+    q.forEach(function (item) {
+      raw(item).catch(function () { outboxAdd(item); });
+    });
+  }
+
+  function send(body, tries) {
+    tries = tries || 0;
+    return raw(body).catch(function (err) {
+      if (err.busy && tries < 4) {
+        return new Promise(function (res) { setTimeout(res, 700 * (tries + 1)); })
+          .then(function () { return send(body, tries + 1); });
+      }
+      badge(false);
+      outboxAdd(body);
+      throw err;
+    });
+  }
+
+  function localBankSnapshot() {
+    try {
+      var b = JSON.parse(localStorage.getItem('jamb_custom_bank') || '{}');
+      return b && typeof b === 'object' ? b : {};
+    } catch (e) { return {}; }
+  }
+
+  function pushBank(bank) {
+    bank = bank || {};
+    var changed = {};
+    var count = 0;
+    Object.keys(bank).forEach(function (s) {
+      if (JSON.stringify(bank[s] || []) === JSON.stringify(lastBank[s] || [])) return;
+      changed[s] = bank[s] || [];
+      count++;
+    });
+    Object.keys(lastBank).forEach(function (s) {
+      if (Object.prototype.hasOwnProperty.call(bank, s)) return;
+      changed[s] = [];
+      count++;
+    });
+    if (!count) return;
+
+    inflight++;
+    send({ op: 'banks', banks: changed }).then(function (d) {
+      if (d && typeof d.rev === 'number') rev = d.rev;
+      Object.keys(changed).forEach(function (s) { lastBank[s] = changed[s]; });
+    }).catch(function () {}).then(function () {
+      inflight--;
+      if (inflight === 0) pull();
+    });
+  }
+
+  function pushState() {
+    var state = {
+      open: localStorage.getItem('jamb_questions_visible') === '1' ? 1 : 0,
+      released: localStorage.getItem('jamb_results_released') === '1' ? 1 : 0,
+      leaderboard: localStorage.getItem('jamb_leaderboard_on') === '1' ? 1 : 0
+    };
+    send({ op: 'state', state: state }).then(function (d) {
+      if (d && typeof d.rev === 'number') rev = d.rev;
+    }).catch(function () {});
+  }
+
+  function apply(data) {
+    if (typeof data.rev === 'number') {
+      if (data.rev < rev) return;
+      rev = data.rev;
+    }
+
+    if (data.bank && typeof data.bank === 'object' && inflight === 0) {
+      var cloudEmpty = true;
+      Object.keys(data.bank).forEach(function (k) {
+        if ((data.bank[k] || []).length) cloudEmpty = false;
+      });
+      if (cloudEmpty && !adopted) {
+        adopted = true;
+        var local = localBankSnapshot();
+        var localHas = false;
+        Object.keys(local).forEach(function (k) { if ((local[k] || []).length) localHas = true; });
+        if (localHas) {
+          lastBank = {};
+          pushBank(local);
+          return;
+        }
+      }
+      lastBank = data.bank;
+      try { localStorage.setItem('jamb_custom_bank', JSON.stringify(data.bank)); } catch (e) {}
+    }
+
+    if (data.state && typeof data.state === 'object') {
+      try {
+        localStorage.setItem('jamb_questions_visible', Number(data.state.open) === 1 ? '1' : '0');
+        localStorage.setItem('jamb_results_released', Number(data.state.released) === 1 ? '1' : '0');
+        localStorage.setItem('jamb_leaderboard_on', Number(data.state.leaderboard) === 1 ? '1' : '0');
+      } catch (e) {}
+    }
+
+    if (Array.isArray(data.results)) {
+      try { localStorage.setItem('jamb_results', JSON.stringify(data.results)); } catch (e) {}
+    }
+
+    if (Array.isArray(data.phones)) {
+      try { localStorage.setItem('jamb_used_phones', JSON.stringify(data.phones)); } catch (e) {}
+    }
+
+    listeners.forEach(function (fn) { try { fn(data); } catch (e) {} });
+  }
+
+  function pull() {
+    return raw({ op: 'pull', results: true }).then(function (data) {
+      apply(data);
+      return data;
+    }).catch(function (err) {
+      if (!err.busy) badge(false);
+      return null;
+    });
+  }
+
+  function poll() {
+    raw({ op: 'rev' }).then(function (data) {
+      if (typeof data.rev === 'number' && data.rev !== rev) pull();
+    }).catch(function () {});
+  }
+
+  function startPolling() {
+    if (poller) clearInterval(poller);
+    poller = setInterval(poll, CLOUD_CONFIG.pollMs);
+  }
+
+  return {
+    init: function () {
+      pull().then(function () { startPolling(); });
+      window.addEventListener('online', function () { outboxFlush(); pull(); });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(); });
+      setInterval(outboxFlush, 15000);
+    },
+    pull: pull,
+    onChange: function (fn) { listeners.push(fn); },
+    rev: function () { return rev; },
+    online: function () { return live !== false; },
+    pushBank: pushBank,
+    pushState: pushState,
+    addResult: function (id, record) {
+      send({ op: 'result', id: id, record: record }).then(function (d) {
+        if (d && typeof d.rev === 'number') rev = d.rev;
+      }).catch(function () {});
+    },
+    dropResult: function (id) {
+      send({ op: 'dropResult', id: id }).then(function (d) {
+        if (d && typeof d.rev === 'number') rev = d.rev;
+      }).catch(function () {});
+    },
+    clearResults: function () {
+      send({ op: 'clearResults' }).then(function (d) {
+        if (d && typeof d.rev === 'number') rev = d.rev;
+      }).catch(function () {});
+    },
+    resetAll: function () {
+      return send({ op: 'reset' }).then(function (d) {
+        if (d && typeof d.rev === 'number') rev = d.rev;
+      }).catch(function () {});
+    },
+    claim: function (phone) {
+      return send({ op: 'claim', phone: phone }).then(function (d) {
+        if (d && typeof d.rev === 'number') rev = d.rev;
+        return d.claimed !== false;
+      }).catch(function () { return true; });
+    }
+  };
 })();
 
-/* ---- Local cache helpers (unchanged shape from before) ---- */
-function localGet(key,fallback){ return safeParseRaw(key,fallback); }
-function localSet(key,val){ return safeSetRaw(key,val); }
-function safeParseRaw(key,fallback){try{var v=localStorage.getItem(key);return v?JSON.parse(v):fallback;}catch(e){return fallback;}}
-function safeSetRaw(key,val){try{localStorage.setItem(key,JSON.stringify(val));return true;}catch(e){toastErr("Storage full! Export a backup, then delete some questions. ("+e.message+")");return false;}}
-
-var DB_PENDING_KEY='jamb_pending_sync';
-function dbQueuePending(path,val){
-  var q=localGet(DB_PENDING_KEY,{});
-  q[path]={val:val,ts:Date.now()};
-  localSet(DB_PENDING_KEY,q);
-}
-function dbFlushPending(){
-  if(!fbReady) return;
-  var q=localGet(DB_PENDING_KEY,{});
-  var paths=Object.keys(q);
-  if(!paths.length) return;
-  var remaining={};
-  paths.forEach(function(path){
-    fbDb.ref(path).set(q[path].val).catch(function(){ remaining[path]=q[path]; });
-  });
-  localSet(DB_PENDING_KEY,remaining);
-}
-var DB={
-  push:function(path,val){
-    if(!fbReady){ dbQueuePending(path,val); return; }
-    fbDb.ref(path).set(val).then(function(){
-      var q=localGet(DB_PENDING_KEY,{}); if(q[path]){ delete q[path]; localSet(DB_PENDING_KEY,q); }
-    }).catch(function(){
-      dbQueuePending(path,val);
-      toastWarn("Cloud sync unavailable right now. Check your connection and retry.");
-    });
-  },
-  pullAll:function(){
-    if(!fbReady) return Promise.resolve();
-    var map={bank:'jamb_custom_bank',results:'jamb_results',usedPhones:'jamb_used_phones',released:'jamb_results_released',leaderboardOn:'jamb_leaderboard_on',questionsVisible:'jamb_questions_visible'};
-    return Promise.all(Object.keys(map).map(function(name){
-      var fbPath=map[name];
-      return fbDb.ref(fbPath).once('value').then(function(snap){
-        var val=snap.val();
-        if(val===null||val===undefined) return;
-        if(fbPath==='jamb_results_released'||fbPath==='jamb_leaderboard_on'||fbPath==='jamb_questions_visible'){ setFlagLocal(fbPath, isFlagOn(val)); }
-        else{ localSet(fbPath,val); }
-      }).catch(function(){});
-    }));
-  },
-  claimPhone:function(phone){
-    if(!fbReady) return Promise.resolve(true);
-    return fbDb.ref('jamb_used_phones').transaction(function(current){
-      if(!current) current=[];
-      else if(!Array.isArray(current)) current=Object.values(current);
-      if(current.indexOf(phone)>-1) return;
-      current.push(phone);
-      return current;
-    }).then(function(result){
-      return !!(result && result.committed);
-    }).catch(function(){ return true; });
-  },
-  subscribe:function(fbPath,cacheKey,onChange){
-    if(!fbReady) return function(){};
-    var ref=fbDb.ref(fbPath);
-    var handler=function(snap){
-      var val=snap.val();
-      if(val===null||val===undefined) return;
-      if(fbPath==='jamb_results_released'||fbPath==='jamb_leaderboard_on'||fbPath==='jamb_questions_visible'){ localStorage.setItem(cacheKey,String(val)); }
-      else{ localSet(cacheKey,val); }
-      if(onChange) onChange(val);
-    };
-    ref.on('value',handler);
-    return function(){ ref.off('value',handler); };
-  }
-};
-window.addEventListener('online',dbFlushPending);
-setInterval(dbFlushPending,15000);
-
-function initFirebaseSync(){
-  if(!fbReady) return;
-  DB.pullAll().then(function(){
-    fillSubjectSelects(); updatePoolInfo();
-    if(!document.getElementById('teacherDash').classList.contains('hidden')){ renderTeacher(); renderBankCounts(); }
-    var lbToggle=document.getElementById('leaderboardToggle'); if(lbToggle) lbToggle.checked=isLocalFlagOn('jamb_leaderboard_on');
-    var qvToggle=document.getElementById('questionsVisibleToggle'); if(qvToggle) qvToggle.checked=isLocalFlagOn('jamb_questions_visible');
-    updatePoolInfo();
-  });
-  DB.subscribe('jamb_custom_bank','jamb_custom_bank',function(){
-    fillSubjectSelects(); updatePoolInfo();
-    if(!document.getElementById('teacherQuestions').classList.contains('hidden')){ renderBankCounts(); renderCustomList(); }
-    var dept=document.getElementById('dept'); if(dept && dept.value && !document.getElementById('subjectPick').classList.contains('hidden')) loadSubjects();
-  });
-  DB.subscribe('jamb_results','jamb_results',function(){
-    if(!document.getElementById('teacherMarks').classList.contains('hidden')) renderTeacher();
-    if(!document.getElementById('teacherDash').classList.contains('hidden')) renderTeacher();
-    if(!document.getElementById('teacherAnalytics').classList.contains('hidden')) renderAnalytics();
-  });
-  DB.subscribe('jamb_results_released','jamb_results_released',function(v){
-    var on=isFlagOn(v); setFlagLocal('jamb_results_released',on);
-    var toggle=document.getElementById('releaseToggle'); if(toggle) toggle.checked=on;
-  });
-  DB.subscribe('jamb_leaderboard_on','jamb_leaderboard_on',function(v){
-    var on=isFlagOn(v); setFlagLocal('jamb_leaderboard_on',on);
-    var toggle=document.getElementById('leaderboardToggle'); if(toggle) toggle.checked=on;
-  });
-  DB.subscribe('jamb_questions_visible','jamb_questions_visible',function(v){
-    var isOpen=isFlagOn(v);
-    setFlagLocal('jamb_questions_visible', isOpen);
-    var toggle=document.getElementById('questionsVisibleToggle'); if(toggle) toggle.checked=isOpen;
-    updatePoolInfo();
-  });
+function syncSwitches() {
+  var r = document.getElementById('releaseToggle');
+  var l = document.getElementById('leaderboardToggle');
+  var q = document.getElementById('questionsVisibleToggle');
+  if (r) r.checked = localStorage.getItem('jamb_results_released') === '1';
+  if (l) l.checked = localStorage.getItem('jamb_leaderboard_on') === '1';
+  if (q) q.checked = localStorage.getItem('jamb_questions_visible') === '1';
 }
 
-setTimeout(function(){ var b=document.getElementById('boot'); if(b) b.remove(); }, 1500);
+/* Redraw whatever is on screen from the freshly synced cache. */
+function onCloudUpdate() {
+  try { fillSubjectSelects(); } catch (e) {}
+  try { syncSwitches(); } catch (e) {}
+  try { updatePoolInfo(); } catch (e) {}
+  try {
+    if (!document.getElementById('teacherDash').classList.contains('hidden')) { renderTeacher(); renderBankCounts(); }
+    if (!document.getElementById('teacherQuestions').classList.contains('hidden')) { renderBankCounts(); renderCustomList(); }
+    if (!document.getElementById('teacherMarks').classList.contains('hidden')) renderResultsTable();
+    if (!document.getElementById('teacherAnalytics').classList.contains('hidden')) renderAnalytics();
+  } catch (e) {}
+  try {
+    if (!document.getElementById('leaderboardPage').classList.contains('hidden')) renderLeaderboard();
+    var dept = document.getElementById('dept');
+    if (dept && dept.value && !document.getElementById('subjectPick').classList.contains('hidden')) loadSubjects();
+  } catch (e) {}
+  try { if (typeof CLOUD_ON_SYNC === 'function') CLOUD_ON_SYNC(); } catch (e) {}
+}
+
+function initCloud() {
+  CLOUD.onChange(onCloudUpdate);
+  CLOUD.init();
+}
+
+setTimeout(function(){ var b=document.getElementById('boot'); if(b) b.remove(); }, 3000);
 document.addEventListener('DOMContentLoaded', function(){ svgifyEmoji(document.body); startEmojiObserver(); });
 /* Self-healing emoji conversion: every innerHTML write in this app that
    injects a raw emoji character gets caught and converted automatically,
@@ -841,21 +959,9 @@ function svgifyEmoji(root){
       var n=el.childNodes[i];
       if(n.nodeType===3 && re.test(n.nodeValue)){
         re.lastIndex=0;
-        var parts=n.nodeValue.split(re);
-        var frag=document.createDocumentFragment();
-        for(var p=0;p<parts.length;p++){
-          if(!parts[p]) continue;
-          if(p%2===1){
-            var ic=document.createElement('span');
-            ic.innerHTML=twe(parts[p].replace('\ufe0f',''));
-            frag.appendChild(ic.firstChild||ic);
-          } else {
-            var txtSpan=document.createElement('span');
-            txtSpan.textContent=parts[p];
-            frag.appendChild(txtSpan);
-          }
-        }
-        el.replaceChild(frag,n);
+        var span=document.createElement('span');
+        span.innerHTML=n.nodeValue.replace(re,function(m){return twe(m.replace('\ufe0f',''));});
+        el.replaceChild(span,n);
       }
     }
   });
@@ -868,37 +974,13 @@ const DEPT_SUBJECTS={Science:["Physics","Chemistry","Biology","Mathematics"],Art
 const NEED={English:60,Physics:40,Chemistry:40,Biology:40,Mathematics:40,Literature:40,Government:40,CRS:40,History:40,Economics:40,Commerce:40,Accounting:40};
 function escapeHtml(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
-
-function isFlagOn(v){
-  return v===true || v===1 || String(v)==='1' || String(v).toLowerCase()==='true';
-}
-function setFlagLocal(key, on){
-  localStorage.setItem(key, on ? '1' : '0');
-}
-function isLocalFlagOn(key){
-  return isFlagOn(localStorage.getItem(key));
-}
-function showStartError(msg){
-  var box=document.getElementById('startErrorBox');
-  if(box){
-    box.classList.remove('hidden');
-    box.innerHTML='⚠️ '+escapeHtml(msg);
-    svgifyEmoji(box);
-  }
-  toastErr(msg);
-}
-function clearStartError(){
-  var box=document.getElementById('startErrorBox');
-  if(box) box.classList.add('hidden');
-}
-
 function cleanPhone(p){return String(p||"").replace(/[\s\-\(\)]/g,"").replace(/^\+234/,"0").replace(/^234/,"0");}
 function safeParse(key,fallback){try{var v=localStorage.getItem(key);return v?JSON.parse(v):fallback;}catch(e){return fallback;}}
-var SYNCED_KEYS=['jamb_custom_bank','jamb_results','jamb_used_phones','jamb_results_released','jamb_leaderboard_on','jamb_questions_visible'];
 function safeSet(key,val){
   try{
     localStorage.setItem(key,JSON.stringify(val));
-    if(SYNCED_KEYS.indexOf(key)>-1) DB.push(key,val);
+    if(key==='jamb_custom_bank') CLOUD.pushBank(val);
+    else if(key==='jamb_results_released'||key==='jamb_leaderboard_on'||key==='jamb_questions_visible') CLOUD.pushState();
     return true;
   }catch(e){toastErr("Storage full! Export a backup, then delete some questions. ("+e.message+")");return false;}
 }
@@ -923,7 +1005,7 @@ function getStorageKB(){try{var total=0;for(var i=0;i<localStorage.length;i++){v
 function updatePoolInfo(){
   var total=getTotalCount();
   var el=document.getElementById('poolInfo');
-  if(!isLocalFlagOn('jamb_questions_visible')){
+  if(localStorage.getItem('jamb_questions_visible')!=='1'){
     el.className="banner warn";
     el.innerHTML="🔒 <b>Questions are unavailable at the moment.</b> Ask your teacher to switch the exam open.";
   } else if(total===0){
@@ -952,7 +1034,7 @@ function updatePoolInfo(){
   svgifyEmoji(document.getElementById('teacherDash'));
 }
 updatePoolInfo();
-initFirebaseSync();
+initCloud();
 function normalizeBank(b){
   if(!b||typeof b!=="object") return {};
   for(var s in b){ b[s]=(b[s]||[]).map(function(q){ if(!q||typeof q!=="object") return null; if(!q.id) q.id=uid(); if(!Array.isArray(q.opts)||q.opts.length!==4) return null; if(typeof q.ans!=="number"||q.ans<0||q.ans>3) return null; q.q=String(q.q||"").trim(); if(!q.q) return null; if(!q.diff||["easy","medium","hard"].indexOf(q.diff)===-1) q.diff="medium"; return q; }).filter(Boolean); }
@@ -1198,45 +1280,6 @@ function importQuestions(e){
   }catch(err){ toastErr("Import failed: "+err.message); } e.target.value=""; };
   reader.readAsText(file);
 }
-
-function generateAllTestQuestions(){
-  var targets={English:60,Physics:40,Chemistry:40,Biology:40,Mathematics:40,Literature:40,Government:40,CRS:40,History:40,Economics:40,Commerce:40,Accounting:40};
-  var diffs=["easy","medium","hard"];
-  var letters=["A","B","C","D"];
-  var bank=normalizeBank(getCustomBank());
-  var addedTotal=0;
-  Object.keys(targets).forEach(function(subj){
-    if(!bank[subj]) bank[subj]=[];
-    var need=targets[subj];
-    var startNum=bank[subj].length+1;
-    for(var i=startNum;i<=need;i++){
-      var ansIdx=i%4;
-      var opts=[0,1,2,3].map(function(idx){
-        return idx===ansIdx ? ("Correct Answer ("+letters[idx]+")") : ("Option "+letters[idx]+" for "+subj+" #"+i);
-      });
-      bank[subj].push({
-        id:uid(),
-        q:"[TEST "+subj+" Q"+i+"] Sample question #"+i+" for "+subj+" — select "+letters[ansIdx]+".",
-        opts:opts,
-        ans:ansIdx,
-        diff:diffs[i%3],
-        byTeacher:true,
-        created:Date.now()+addedTotal
-      });
-      addedTotal++;
-    }
-  });
-  if(!saveCustomBank(bank)) return;
-  renderBankCounts();
-  renderTeacher();
-  updatePoolInfo();
-  if(addedTotal>0){
-    toastOk("Added "+addedTotal+" test questions across all 12 subjects and synced!");
-  } else {
-    toastInfo("All subjects already have enough test/saved questions.");
-  }
-}
-
 function runSelfTest(){
   try{
     var checks=[];
@@ -1338,8 +1381,9 @@ function loadSubjects(){
   var dept=document.getElementById('dept').value; if(!dept) return;
   document.getElementById('subjectPick').classList.remove('hidden');
   document.getElementById('subjectReady').innerHTML="";
+  var keep=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
   var html=""; DEPT_SUBJECTS[dept].forEach(function(s){ var c=getCount(s); var ok=c>=NEED[s];
-    html+='<label class="subj-opt"><span class="lbl"><input type="checkbox" value="'+s+'" onchange="limitCheck(this)"> '+s+'</span><span class="badge '+(ok?"ok":"no")+'">'+c+'/'+NEED[s]+(ok?" ✅":" need "+(NEED[s]-c))+'</span></label>'; });
+    html+='<label class="subj-opt"><span class="lbl"><input type="checkbox" value="'+s+'"'+(keep.indexOf(s)>-1?' checked':'')+' onchange="limitCheck(this)"> '+s+'</span><span class="badge '+(ok?"ok":"no")+'">'+c+'/'+NEED[s]+(ok?" ✅":" need "+(NEED[s]-c))+'</span></label>'; });
   document.getElementById('subjectChecks').innerHTML=html;
   document.getElementById('subjectReady').innerHTML="<div class='banner "+(getCount("English")>=60?"ready":"warn")+"'>English: "+getCount("English")+"/60 "+(getCount("English")>=60?"✅ ready":"❌ need "+(60-getCount("English"))+" more")+"</div>";
   svgifyEmoji(document.getElementById('subjectPick'));
@@ -1380,72 +1424,47 @@ function resumeExam(){
   svgifyEmoji(document.getElementById('welcome'));
   toastOk("Exam resumed — good luck!");
 }
-var startExamInFlight=false;
+var startExamInFlight=false, startExamSynced=false, startExamBusy=false;
 function startExam(){
-  clearStartError();
-  if(examActive||startExamInFlight) return;
-  var btn=document.getElementById('startBtn');
-  startExamInFlight=true;
-  if(btn){btn.disabled=true;btn.textContent='Checking questions…';}
-  // Refresh the shared bank and exam-open flag before validating. This avoids
-  // students using a stale local cache immediately after the teacher saves.
-  var refresh=fbReady?Promise.all([
-    fbDb.ref('jamb_custom_bank').once('value'),
-    fbDb.ref('jamb_questions_visible').once('value')
-  ]).then(function(snaps){
-    var bankVal=snaps[0].val();
-    if(bankVal!==null&&bankVal!==undefined) localSet('jamb_custom_bank',bankVal);
-    var visibleVal=snaps[1].val();
-    if(visibleVal!==null&&visibleVal!==undefined) setFlagLocal('jamb_questions_visible',isFlagOn(visibleVal));
-  }).catch(function(err){
-    console.warn('Cloud refresh before exam start failed:',err);
-    // Continue with last cached data, but don't silently misrepresent it.
-    toastWarn('Could not refresh from cloud. Using the questions currently loaded.');
-  }):Promise.resolve();
-  refresh.then(function(){
-    var name=document.getElementById('name').value.trim();
-    var dept=document.getElementById('dept').value;
-    var picked=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
-    if(!isLocalFlagOn('jamb_questions_visible')){ showStartError("Exam is closed. Go to Teacher Dashboard and switch ON 'Allow students to see questions (exam open)'."); return; }
-    if(!name){ showStartError('Please enter your full name.'); flagField('name'); return; }
-    if(!dept){ showStartError('Please select your department.'); flagField('dept'); return; }
-    if(picked.length!==3){ showStartError('Pick exactly 3 subjects (you picked '+picked.length+').'); return; }
-    var phone=cleanPhone(document.getElementById('phone').value.trim());
-    if(!phone||phone.length<10){ showStartError('Enter a valid phone number (e.g. 08031234567).'); flagField('phone'); return; }
-    var used=safeParse('jamb_used_phones',[]);
-    if(used.indexOf(phone)>-1){
-      var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText='⛔ This phone has already taken this exam. Contact your teacher.';
-      showStartError('This phone number has already taken this exam.'); flagField('phone'); return;
-    }
-    var missing=[];
-    if(getCount('English')<60) missing.push('English needs '+(60-getCount('English'))+' more (has '+getCount('English')+'/60)');
-    picked.forEach(function(sub){if(getCount(sub)<40) missing.push(sub+' needs '+(40-getCount(sub))+' more (has '+getCount(sub)+'/40)');});
-    if(missing.length){showStartError('Not enough questions yet: '+missing.join('; ')+'. Add the missing questions in Teacher Dashboard.');return;}
+  if(examActive||startExamInFlight||startExamBusy) return;
+  if(!startExamSynced){
+    startExamBusy=true;
+    CLOUD.pull().then(function(){ startExamBusy=false; startExamSynced=true; startExam(); });
+    return;
+  }
+  if(localStorage.getItem('jamb_questions_visible')==='0'){ toastWarn("Questions are unavailable at the moment. Ask your teacher to switch the exam open."); return; }
+  var name=document.getElementById('name').value.trim(); var dept=document.getElementById('dept').value; var picked=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
+  if(!name){ toastErr("Please enter your full name."); flagField('name'); return; }
+  if(!dept){ toastErr("Please select your department."); flagField('dept'); return; }
+  if(picked.length!==3){ toastErr("Pick exactly 3 subjects (you picked "+picked.length+")."); return; }
 
-    var phoneClaim=fbReady?DB.claimPhone(phone):Promise.resolve(used.indexOf(phone)===-1);
-    return phoneClaim.then(function(claimed){
-      if(!claimed){
-        var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText='⛔ This phone has already taken this exam. Contact your teacher.';
-        showStartError('This phone number has already been used for this exam.'); flagField('phone');
-        var localUsed=safeParse('jamb_used_phones',[]); if(localUsed.indexOf(phone)===-1){localUsed.push(phone);safeSet('jamb_used_phones',localUsed);}
-        return;
-      }
-      myName=name; myPhone=phone; myDept=dept; mySubjects=['English'].concat(picked); examMode='exam';
-      examQuestions=[].concat(pickFromBank('English',60),pickFromBank(picked[0],40),pickFromBank(picked[1],40),pickFromBank(picked[2],40));
-      if(examQuestions.length!==180){showStartError('Exam setup error: got '+examQuestions.length+' questions instead of 180.');return;}
-      answers=Array(examQuestions.length).fill(null); flagged=Array(examQuestions.length).fill(false); current=0; endTime=Date.now()+EXAM_MINUTES*60*1000; examActive=true;
-      document.getElementById('loginPage').classList.add('hidden'); document.getElementById('examPage').classList.remove('hidden'); document.getElementById('timer').classList.remove('hidden');
-      document.getElementById('welcome').innerHTML='Candidate: <b style="color:var(--ink)">'+escapeHtml(name)+'</b> · Dept: <b style="color:var(--ink)">'+escapeHtml(dept)+'</b> · Subjects: <b style="color:var(--ink)">'+escapeHtml(mySubjects.join(', '))+'</b>';
-      document.getElementById('submitBtn').textContent='Submit Exam';
-      renderTabs(); renderQ(); startTimer(); saveProgress();
-      toastOk('Exam started — good luck, '+name.split(' ')[0]+'!');
-    });
-  }).catch(function(err){
-    console.error('startExam failed:',err);
-    showStartError('Could not start the exam. Please try again. '+(err&&err.message?err.message:''));
-  }).finally(function(){
+  var phone=cleanPhone(document.getElementById('phone').value.trim());
+  if(!phone||phone.length<10){ toastErr("Enter a valid phone number (e.g. 08031234567)."); flagField('phone'); return; }
+  var used=safeParse('jamb_used_phones',[]);
+  if(used.indexOf(phone)>-1){ var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher."; toastErr("This phone number has already been used for this exam."); flagField('phone'); return; }
+  var missing=[];
+  if(getCount("English")<60) missing.push("English needs "+(60-getCount("English"))+" more (has "+getCount("English")+"/60)");
+  picked.forEach(function(s){ if(getCount(s)<40) missing.push(s+" needs "+(40-getCount(s))+" more (has "+getCount(s)+"/40)"); });
+  if(missing.length){ toastErr("Exam not ready yet — teacher hasn't set enough questions: "+missing.join("; ")); return; }
+
+  startExamInFlight=true;
+  CLOUD.claim(phone).then(function(claimed){
     startExamInFlight=false;
-    if(btn){btn.disabled=false;btn.textContent='Start UTME Exam →';}
+    if(!claimed){
+      var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher.";
+      toastErr("This phone number has already been used for this exam."); flagField('phone');
+      var localUsed=safeParse('jamb_used_phones',[]); if(localUsed.indexOf(phone)===-1){ localUsed.push(phone); safeSet('jamb_used_phones',localUsed); }
+      return;
+    }
+    myName=name; myPhone=phone; myDept=dept; mySubjects=["English"].concat(picked); examMode="exam";
+    examQuestions=[].concat(pickFromBank("English",60),pickFromBank(picked[0],40),pickFromBank(picked[1],40),pickFromBank(picked[2],40));
+    if(examQuestions.length!==180){ toastErr("Exam setup error: got "+examQuestions.length+" questions instead of 180. Teacher questions missing or corrupted."); return; }
+    answers=Array(examQuestions.length).fill(null); flagged=Array(examQuestions.length).fill(false); current=0; endTime=Date.now()+EXAM_MINUTES*60*1000; examActive=true;
+    document.getElementById('loginPage').classList.add('hidden'); document.getElementById('examPage').classList.remove('hidden'); document.getElementById('timer').classList.remove('hidden');
+    document.getElementById('welcome').innerHTML="Candidate: <b style='color:var(--ink)'>"+escapeHtml(name)+"</b> · Dept: <b style='color:var(--ink)'>"+escapeHtml(dept)+"</b> · Subjects: <b style='color:var(--ink)'>"+escapeHtml(mySubjects.join(", "))+"</b>";
+    document.getElementById('submitBtn').textContent="Submit Exam";
+    renderTabs(); renderQ(); startTimer(); saveProgress();
+    toastOk("Exam started — good luck, "+name.split(" ")[0]+"!");
   });
 }
 function startTimer(){
@@ -1459,7 +1478,7 @@ function startTimer(){
     if(left===60) toastWarn("1 minute remaining!");
     if(left<=0){ toastWarn("Time's up! Submitting..."); submitExam(); }
   },1000);
-  if(!window._saveProgInt){ window._saveProgInt=setInterval(function(){ saveProgress(); },5000); }
+  setInterval(function(){ saveProgress(); },5000);
 }
 function renderTabs(){ var html=""; mySubjects.forEach(function(s,i){ var len=(i===0?60:40); var startIdx=i===0?0:60+(i-1)*40; var active=current>=startIdx && current<startIdx+len; html+='<button class="'+(active?'active':'')+'" onclick="goTo('+startIdx+')">'+escapeHtml(s)+'</button>'; }); document.getElementById('subjectTabs').innerHTML=html; }
 function toggleFlag(){ flagged[current]=!flagged[current]; renderQ(); saveProgress(); }
@@ -1521,7 +1540,9 @@ function submitExam(){
     try{
       var all=safeParse('jamb_results',[]);
       if(!Array.isArray(all)) all=[];
+      record._id=uid();
       all.push(record); safeSet('jamb_results',all);
+      CLOUD.addResult(record._id,record);
     }catch(e){ console.error('Saving result failed:',e); }
     try{
       var usedP=safeParse('jamb_used_phones',[]);
@@ -1538,7 +1559,7 @@ function submitExam(){
   submitInFlight=false;
 }
 function checkMyResult(){
-  if(!isLocalFlagOn('jamb_results_released')){ toastWarn("Results have not yet been released by your teacher."); return; }
+  if(localStorage.getItem('jamb_results_released')!=='1'){ toastWarn("Results have not yet been released by your teacher."); return; }
   var rec=safeParse('jamb_my_last',null); if(!rec){ toastErr("No result found on this device."); return; }
   var html="<div class='section-title'>Your Result (Released)</div>";
   (rec.subjectsList||Object.keys(rec.scores)).forEach(function(s){ var max=s==='English'?60:40; html+="<p>"+escapeHtml(s)+": <b style='color:var(--ink)'>"+(rec.scores[s]||0)+" / "+max+"</b></p>"; });
@@ -1559,8 +1580,8 @@ function closeLeaderboard(){
 }
 function renderLeaderboard(){
   var body=document.getElementById('leaderboardBody');
-  var released=isLocalFlagOn('jamb_results_released');
-  var lbOn=isLocalFlagOn('jamb_leaderboard_on');
+  var released=localStorage.getItem('jamb_results_released')==='1';
+  var lbOn=localStorage.getItem('jamb_leaderboard_on')==='1';
   if(!lbOn){ body.innerHTML='<div class="banner info">Leaderboard is currently turned off by your teacher.</div>'; return; }
   if(!released){ body.innerHTML='<div class="banner warn">Results haven\'t been released yet, so the leaderboard isn\'t visible.</div>'; return; }
   var all=safeParse('jamb_results',[]).slice().sort(function(a,b){return b.total-a.total;}).slice(0,20);
@@ -1583,9 +1604,9 @@ function loginTeacher(){
   document.getElementById('teacherMarks').classList.add('hidden');
   document.getElementById('teacherAnalytics').classList.add('hidden');
   document.getElementById('teacherDash').classList.remove('hidden');
-  document.getElementById('releaseToggle').checked=isLocalFlagOn('jamb_results_released');
-  document.getElementById('leaderboardToggle').checked=isLocalFlagOn('jamb_leaderboard_on');
-  document.getElementById('questionsVisibleToggle').checked=isLocalFlagOn('jamb_questions_visible');
+  document.getElementById('releaseToggle').checked=localStorage.getItem('jamb_results_released')==='1';
+  document.getElementById('leaderboardToggle').checked=localStorage.getItem('jamb_leaderboard_on')==='1';
+  document.getElementById('questionsVisibleToggle').checked=localStorage.getItem('jamb_questions_visible')==='1';
   renderTeacher(); renderBankCounts(); updatePoolInfo();
   svgifyEmoji(document.getElementById('teacherDash'));
   toastOk("Welcome, teacher.");
@@ -1660,8 +1681,10 @@ function deleteResult(idx){
   if(!confirm("Delete this submission? This cannot be undone.")) return;
   var all=safeParse('jamb_results',[]);
   if(idx<0||idx>=all.length) return;
+  var gone=all[idx];
   all.splice(idx,1);
   safeSet('jamb_results',all);
+  if(gone&&gone._id) CLOUD.dropResult(gone._id);
   renderResultsTable(); renderTeacher();
   toastOk("Submission deleted.");
 }
@@ -1703,6 +1726,7 @@ function saveMarks(){
   r.scores=scores; r.total=total;
   all[idx]=r;
   if(!safeSet('jamb_results',all)) return;
+  if(r._id) CLOUD.addResult(r._id,r);
   closeMarksModal(); renderResultsTable(); renderTeacher();
   bad? toastWarn("Marks saved (some values were capped to the subject max)."): toastOk("Marks updated for "+r.name+".");
 }
@@ -1724,26 +1748,26 @@ function clearResultsOnly(){
   if(!confirm("Delete ALL submissions and used-phone records? Question bank stays intact. This cannot be undone.")) return;
   if(!safeSet('jamb_results',[])) return;
   safeSet('jamb_used_phones',[]);
+  CLOUD.clearResults();
   renderResultsTable(); renderTeacher();
   toastWarn("All results and used-phone records cleared.");
 }
 function toggleRelease(){
   var on=document.getElementById('releaseToggle').checked;
   localStorage.setItem('jamb_results_released', on?'1':'0');
-  DB.push('jamb_results_released', on?'1':'0');
+  CLOUD.pushState();
   toastOk(on? "Results released — students can now check their scores." : "Results hidden from students.");
 }
 function toggleLeaderboard(){
   var on=document.getElementById('leaderboardToggle').checked;
   localStorage.setItem('jamb_leaderboard_on', on?'1':'0');
-  DB.push('jamb_leaderboard_on', on?'1':'0');
+  CLOUD.pushState();
   toastOk(on? "Public leaderboard is now visible to students." : "Leaderboard hidden from students.");
 }
 function toggleQuestionsVisible(){
   var on=document.getElementById('questionsVisibleToggle').checked;
-  var val=on?'1':'0';
-  localStorage.setItem('jamb_questions_visible', val);
-  DB.push('jamb_questions_visible', val);
+  localStorage.setItem('jamb_questions_visible', on?'1':'0');
+  CLOUD.pushState();
   updatePoolInfo();
   toastOk(on? "Exam is now OPEN — students can see and answer questions." : "Questions are now hidden — students cannot start the exam.");
 }
@@ -1888,7 +1912,7 @@ function downloadTeacherPaper(){
   openPrintWindow(html);
 }
 function downloadMyResult(){
-  if(!isLocalFlagOn('jamb_results_released')){ toastWarn("Results have not yet been released by your teacher."); return; }
+  if(localStorage.getItem('jamb_results_released')!=='1'){ toastWarn("Results have not yet been released by your teacher."); return; }
   var rec=safeParse('jamb_my_last',null);
   if(!rec){ toastErr("No result found on this device."); return; }
   var list=rec.subjectsList||(rec.subjects? rec.subjects.split(" + "):[]);
@@ -1906,5 +1930,77 @@ function downloadMyResult(){
   openPrintWindow(html);
 }
 </script>
+<!-- ===== LIVE TEST SEED ===== -->
+<script>
+(function () {
+  function makeQuestion(subject, i) {
+    var a = 11 + ((i * 37) % 89);
+    var b = 13 + ((i * 61) % 79);
+    var answer = a + b;
+    var wrong = [answer + 1, answer - 1, answer + 10];
+    var slot = i % 4;
+    var opts = [];
+    var w = 0;
+    for (var s = 0; s < 4; s++) {
+      if (s === slot) opts.push(String(answer));
+      else opts.push(String(wrong[w++]));
+    }
+    return {
+      id: 'lab-' + subject.toLowerCase().replace(/[^a-z]/g, '').slice(0, 4) + '-' + i,
+      q: subject + ' · item ' + i + ' — what is ' + a + ' + ' + b + '?',
+      opts: opts,
+      ans: slot,
+      diff: ['easy', 'medium', 'hard'][i % 3],
+      byTeacher: true,
+      created: Date.now()
+    };
+  }
+
+  function seed() {
+    var current;
+    try { current = JSON.parse(localStorage.getItem('jamb_custom_bank') || '{}') || {}; } catch (e) { current = {}; }
+
+    var bank = {};
+    var touched = 0;
+    ALL_SUBJECTS.forEach(function (s) {
+      var n = NEED[s] || 40;
+      if ((current[s] || []).length >= n) { bank[s] = current[s]; return; }
+      var list = [];
+      for (var i = 1; i <= n; i++) list.push(makeQuestion(s, i));
+      bank[s] = list;
+      touched++;
+    });
+
+    if (!touched) return;
+
+    try { localStorage.setItem('jamb_custom_bank', JSON.stringify(bank)); } catch (e) {}
+    CLOUD.pushBank(bank);
+    try { fillSubjectSelects(); updatePoolInfo(); renderBankCounts(); } catch (e) {}
+    console.log('[test seed] loaded questions for ' + touched + ' subject(s)');
+  }
+
+  function openExam() {
+    try { localStorage.setItem('jamb_questions_visible', '1'); } catch (e) {}
+    CLOUD.pushState();
+    try { syncSwitches(); updatePoolInfo(); } catch (e) {}
+  }
+
+  function boot() {
+    var tries = 0;
+    var wait = setInterval(function () {
+      tries++;
+      if (CLOUD.rev() >= 0 || tries > 24) {
+        clearInterval(wait);
+        seed();
+        openExam();
+      }
+    }, 500);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+
 </body>
 </html>

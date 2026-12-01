@@ -299,6 +299,7 @@ tbody tr:hover{background:var(--paper-2)}
     <div id="subjectReady"></div>
   </div>
 
+  <div id="startErrorBox" class="banner warn hidden" style="margin-top:8px"></div>
   <button onclick="startExam()" class="primary block" id="startBtn" style="margin-top:8px">Start UTME Exam →</button>
   <button onclick="openLeaderboard()" class="ghost block" style="margin-top:10px">🏆 View Leaderboard</button>
   <p class="small" style="text-align:center;margin-top:14px">If a subject says NOT READY, tell your teacher to add more questions.</p>
@@ -671,7 +672,7 @@ var DB={
       return fbDb.ref(fbPath).once('value').then(function(snap){
         var val=snap.val();
         if(val===null||val===undefined) return;
-        if(fbPath==='jamb_results_released'||fbPath==='jamb_leaderboard_on'||fbPath==='jamb_questions_visible'){ localStorage.setItem(fbPath,String(val)); }
+        if(fbPath==='jamb_results_released'||fbPath==='jamb_leaderboard_on'||fbPath==='jamb_questions_visible'){ setFlagLocal(fbPath, isFlagOn(val)); }
         else{ localSet(fbPath,val); }
       }).catch(function(){});
     }));
@@ -679,12 +680,13 @@ var DB={
   claimPhone:function(phone){
     if(!fbReady) return Promise.resolve(true);
     return fbDb.ref('jamb_used_phones').transaction(function(current){
-      current=current||[];
+      if(!current) current=[];
+      else if(!Array.isArray(current)) current=Object.values(current);
       if(current.indexOf(phone)>-1) return;
       current.push(phone);
       return current;
     }).then(function(result){
-      return result.committed;
+      return !!(result && result.committed);
     }).catch(function(){ return true; });
   },
   subscribe:function(fbPath,cacheKey,onChange){
@@ -709,8 +711,8 @@ function initFirebaseSync(){
   DB.pullAll().then(function(){
     fillSubjectSelects(); updatePoolInfo();
     if(!document.getElementById('teacherDash').classList.contains('hidden')){ renderTeacher(); renderBankCounts(); }
-    var lbToggle=document.getElementById('leaderboardToggle'); if(lbToggle) lbToggle.checked=localStorage.getItem('jamb_leaderboard_on')==='1';
-    var qvToggle=document.getElementById('questionsVisibleToggle'); if(qvToggle) qvToggle.checked=localStorage.getItem('jamb_questions_visible')==='1';
+    var lbToggle=document.getElementById('leaderboardToggle'); if(lbToggle) lbToggle.checked=isLocalFlagOn('jamb_leaderboard_on');
+    var qvToggle=document.getElementById('questionsVisibleToggle'); if(qvToggle) qvToggle.checked=isLocalFlagOn('jamb_questions_visible');
     updatePoolInfo();
   });
   DB.subscribe('jamb_custom_bank','jamb_custom_bank',function(){
@@ -724,14 +726,16 @@ function initFirebaseSync(){
     if(!document.getElementById('teacherAnalytics').classList.contains('hidden')) renderAnalytics();
   });
   DB.subscribe('jamb_results_released','jamb_results_released',function(v){
-    var toggle=document.getElementById('releaseToggle'); if(toggle) toggle.checked=(String(v)==='1');
+    var on=isFlagOn(v); setFlagLocal('jamb_results_released',on);
+    var toggle=document.getElementById('releaseToggle'); if(toggle) toggle.checked=on;
   });
   DB.subscribe('jamb_leaderboard_on','jamb_leaderboard_on',function(v){
-    var toggle=document.getElementById('leaderboardToggle'); if(toggle) toggle.checked=(String(v)==='1');
+    var on=isFlagOn(v); setFlagLocal('jamb_leaderboard_on',on);
+    var toggle=document.getElementById('leaderboardToggle'); if(toggle) toggle.checked=on;
   });
   DB.subscribe('jamb_questions_visible','jamb_questions_visible',function(v){
-    var isOpen=(String(v)==='1');
-    localStorage.setItem('jamb_questions_visible', isOpen?'1':'0');
+    var isOpen=isFlagOn(v);
+    setFlagLocal('jamb_questions_visible', isOpen);
     var toggle=document.getElementById('questionsVisibleToggle'); if(toggle) toggle.checked=isOpen;
     updatePoolInfo();
   });
@@ -864,6 +868,30 @@ const DEPT_SUBJECTS={Science:["Physics","Chemistry","Biology","Mathematics"],Art
 const NEED={English:60,Physics:40,Chemistry:40,Biology:40,Mathematics:40,Literature:40,Government:40,CRS:40,History:40,Economics:40,Commerce:40,Accounting:40};
 function escapeHtml(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+
+function isFlagOn(v){
+  return v===true || v===1 || String(v)==='1' || String(v).toLowerCase()==='true';
+}
+function setFlagLocal(key, on){
+  localStorage.setItem(key, on ? '1' : '0');
+}
+function isLocalFlagOn(key){
+  return isFlagOn(localStorage.getItem(key));
+}
+function showStartError(msg){
+  var box=document.getElementById('startErrorBox');
+  if(box){
+    box.classList.remove('hidden');
+    box.innerHTML='⚠️ '+escapeHtml(msg);
+    svgifyEmoji(box);
+  }
+  toastErr(msg);
+}
+function clearStartError(){
+  var box=document.getElementById('startErrorBox');
+  if(box) box.classList.add('hidden');
+}
+
 function cleanPhone(p){return String(p||"").replace(/[\s\-\(\)]/g,"").replace(/^\+234/,"0").replace(/^234/,"0");}
 function safeParse(key,fallback){try{var v=localStorage.getItem(key);return v?JSON.parse(v):fallback;}catch(e){return fallback;}}
 var SYNCED_KEYS=['jamb_custom_bank','jamb_results','jamb_used_phones','jamb_results_released','jamb_leaderboard_on','jamb_questions_visible'];
@@ -895,7 +923,7 @@ function getStorageKB(){try{var total=0;for(var i=0;i<localStorage.length;i++){v
 function updatePoolInfo(){
   var total=getTotalCount();
   var el=document.getElementById('poolInfo');
-  if(localStorage.getItem('jamb_questions_visible')!=='1'){
+  if(!isLocalFlagOn('jamb_questions_visible')){
     el.className="banner warn";
     el.innerHTML="🔒 <b>Questions are unavailable at the moment.</b> Ask your teacher to switch the exam open.";
   } else if(total===0){
@@ -1354,34 +1382,35 @@ function resumeExam(){
 }
 var startExamInFlight=false;
 function startExam(){
+  clearStartError();
   if(examActive||startExamInFlight) return;
-  if(localStorage.getItem('jamb_questions_visible')!=='1'){ toastWarn("Questions are unavailable at the moment. Ask your teacher to switch the exam open."); return; }
+  if(!isLocalFlagOn('jamb_questions_visible')){ showStartError("Exam is closed. Go to Teacher Dashboard and switch ON 'Allow students to see questions (exam open)'."); return; }
   var name=document.getElementById('name').value.trim(); var dept=document.getElementById('dept').value; var picked=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
-  if(!name){ toastErr("Please enter your full name."); flagField('name'); return; }
-  if(!dept){ toastErr("Please select your department."); flagField('dept'); return; }
-  if(picked.length!==3){ toastErr("Pick exactly 3 subjects (you picked "+picked.length+")."); return; }
+  if(!name){ showStartError("Please enter your full name."); flagField('name'); return; }
+  if(!dept){ showStartError("Please select your department."); flagField('dept'); return; }
+  if(picked.length!==3){ showStartError("Pick exactly 3 subjects (you picked "+picked.length+")."); return; }
 
   var phone=cleanPhone(document.getElementById('phone').value.trim());
-  if(!phone||phone.length<10){ toastErr("Enter a valid phone number (e.g. 08031234567)."); flagField('phone'); return; }
+  if(!phone||phone.length<10){ showStartError("Enter a valid phone number (e.g. 08031234567)."); flagField('phone'); return; }
   var used=safeParse('jamb_used_phones',[]);
-  if(used.indexOf(phone)>-1){ var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher."; toastErr("This phone number has already been used for this exam."); flagField('phone'); return; }
+  if(used.indexOf(phone)>-1){ var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher."; showStartError("This phone number has already taken this exam."); flagField('phone'); return; }
   var missing=[];
   if(getCount("English")<60) missing.push("English needs "+(60-getCount("English"))+" more (has "+getCount("English")+"/60)");
   picked.forEach(function(s){ if(getCount(s)<40) missing.push(s+" needs "+(40-getCount(s))+" more (has "+getCount(s)+"/40)"); });
-  if(missing.length){ toastErr("Exam not ready yet — teacher hasn't set enough questions: "+missing.join("; ")); return; }
+  if(missing.length){ showStartError("Not enough questions yet: "+missing.join("; ")+". Tap 'Seed Test Questions (All Subjects)' in Teacher Dashboard."); return; }
 
   startExamInFlight=true;
   DB.claimPhone(phone).then(function(claimed){
     startExamInFlight=false;
     if(!claimed){
       var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher.";
-      toastErr("This phone number has already been used for this exam."); flagField('phone');
+      showStartError("This phone number has already been used for this exam."); flagField('phone');
       var localUsed=safeParse('jamb_used_phones',[]); if(localUsed.indexOf(phone)===-1){ localUsed.push(phone); safeSet('jamb_used_phones',localUsed); }
       return;
     }
     myName=name; myPhone=phone; myDept=dept; mySubjects=["English"].concat(picked); examMode="exam";
     examQuestions=[].concat(pickFromBank("English",60),pickFromBank(picked[0],40),pickFromBank(picked[1],40),pickFromBank(picked[2],40));
-    if(examQuestions.length!==180){ toastErr("Exam setup error: got "+examQuestions.length+" questions instead of 180. Teacher questions missing or corrupted."); return; }
+    if(examQuestions.length!==180){ showStartError("Exam setup error: got "+examQuestions.length+" questions instead of 180."); return; }
     answers=Array(examQuestions.length).fill(null); flagged=Array(examQuestions.length).fill(false); current=0; endTime=Date.now()+EXAM_MINUTES*60*1000; examActive=true;
     document.getElementById('loginPage').classList.add('hidden'); document.getElementById('examPage').classList.remove('hidden'); document.getElementById('timer').classList.remove('hidden');
     document.getElementById('welcome').innerHTML="Candidate: <b style='color:var(--ink)'>"+escapeHtml(name)+"</b> · Dept: <b style='color:var(--ink)'>"+escapeHtml(dept)+"</b> · Subjects: <b style='color:var(--ink)'>"+escapeHtml(mySubjects.join(", "))+"</b>";
@@ -1480,7 +1509,7 @@ function submitExam(){
   submitInFlight=false;
 }
 function checkMyResult(){
-  if(localStorage.getItem('jamb_results_released')!=='1'){ toastWarn("Results have not yet been released by your teacher."); return; }
+  if(!isLocalFlagOn('jamb_results_released')){ toastWarn("Results have not yet been released by your teacher."); return; }
   var rec=safeParse('jamb_my_last',null); if(!rec){ toastErr("No result found on this device."); return; }
   var html="<div class='section-title'>Your Result (Released)</div>";
   (rec.subjectsList||Object.keys(rec.scores)).forEach(function(s){ var max=s==='English'?60:40; html+="<p>"+escapeHtml(s)+": <b style='color:var(--ink)'>"+(rec.scores[s]||0)+" / "+max+"</b></p>"; });
@@ -1501,8 +1530,8 @@ function closeLeaderboard(){
 }
 function renderLeaderboard(){
   var body=document.getElementById('leaderboardBody');
-  var released=localStorage.getItem('jamb_results_released')==='1';
-  var lbOn=localStorage.getItem('jamb_leaderboard_on')==='1';
+  var released=isLocalFlagOn('jamb_results_released');
+  var lbOn=isLocalFlagOn('jamb_leaderboard_on');
   if(!lbOn){ body.innerHTML='<div class="banner info">Leaderboard is currently turned off by your teacher.</div>'; return; }
   if(!released){ body.innerHTML='<div class="banner warn">Results haven\'t been released yet, so the leaderboard isn\'t visible.</div>'; return; }
   var all=safeParse('jamb_results',[]).slice().sort(function(a,b){return b.total-a.total;}).slice(0,20);
@@ -1525,9 +1554,9 @@ function loginTeacher(){
   document.getElementById('teacherMarks').classList.add('hidden');
   document.getElementById('teacherAnalytics').classList.add('hidden');
   document.getElementById('teacherDash').classList.remove('hidden');
-  document.getElementById('releaseToggle').checked=localStorage.getItem('jamb_results_released')==='1';
-  document.getElementById('leaderboardToggle').checked=localStorage.getItem('jamb_leaderboard_on')==='1';
-  document.getElementById('questionsVisibleToggle').checked=localStorage.getItem('jamb_questions_visible')==='1';
+  document.getElementById('releaseToggle').checked=isLocalFlagOn('jamb_results_released');
+  document.getElementById('leaderboardToggle').checked=isLocalFlagOn('jamb_leaderboard_on');
+  document.getElementById('questionsVisibleToggle').checked=isLocalFlagOn('jamb_questions_visible');
   renderTeacher(); renderBankCounts(); updatePoolInfo();
   svgifyEmoji(document.getElementById('teacherDash'));
   toastOk("Welcome, teacher.");
@@ -1830,7 +1859,7 @@ function downloadTeacherPaper(){
   openPrintWindow(html);
 }
 function downloadMyResult(){
-  if(localStorage.getItem('jamb_results_released')!=='1'){ toastWarn("Results have not yet been released by your teacher."); return; }
+  if(!isLocalFlagOn('jamb_results_released')){ toastWarn("Results have not yet been released by your teacher."); return; }
   var rec=safeParse('jamb_my_last',null);
   if(!rec){ toastErr("No result found on this device."); return; }
   var list=rec.subjectsList||(rec.subjects? rec.subjects.split(" + "):[]);

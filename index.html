@@ -366,28 +366,29 @@ tbody tr:hover{background:var(--paper-2)}
 
     <div class="checkbox-row">
       <input type="checkbox" id="releaseToggle" onchange="toggleRelease()">
-      <label style="margin:0" for="releaseToggle">✅ Release results to students</label>
+      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="releaseToggle"><span>✅</span> <span>Release results to students</span></label>
     </div>
     <div class="checkbox-row">
       <input type="checkbox" id="leaderboardToggle" onchange="toggleLeaderboard()">
-      <label style="margin:0" for="leaderboardToggle">🏆 Show public leaderboard to students</label>
+      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="leaderboardToggle"><span>🏆</span> <span>Show public leaderboard to students</span></label>
     </div>
     <div class="checkbox-row">
       <input type="checkbox" id="questionsVisibleToggle" onchange="toggleQuestionsVisible()">
-      <label style="margin:0" for="questionsVisibleToggle">🔓 Allow students to see questions (exam open)</label>
+      <label style="margin:0;display:flex;align-items:center;gap:8px;flex:1" for="questionsVisibleToggle"><span>🔓</span> <span>Allow students to see questions (exam open)</span></label>
     </div>
     <p class="small" style="margin-top:-6px">Off by default — keeps questions confidential. Switch this ON only during the official exam window.</p>
 
     <div class="flexwrap" style="margin:14px 0">
-      <button onclick="runSelfTest()">🧪 Self-Test</button>
+      <button onclick="runSelfTest()"><span>🧪</span> <span>Self-Test</span></button>
+      <button onclick="generateAllTestQuestions()" class="gold"><span>🎲</span> <span>Seed Test Questions (All Subjects)</span></button>
     </div>
     <div id="selfTestOut" class="small"></div>
 
     <div class="section-title">Dashboard</div>
     <div class="flexwrap" style="margin-top:4px">
-      <button onclick="openQuestionsScreen()" class="primary" style="flex:1;min-width:160px;padding:20px">✍️ Questions &amp; Papers</button>
-      <button onclick="openMarksScreen()" class="primary" style="flex:1;min-width:160px;padding:20px">📊 Results &amp; Marks</button>
-      <button onclick="openAnalyticsScreen()" class="gold" style="flex:1;min-width:160px;padding:20px">📈 Analytics</button>
+      <button onclick="openQuestionsScreen()" class="primary" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>✍️</span> <span>Questions &amp; Papers</span></button>
+      <button onclick="openMarksScreen()" class="primary" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>📊</span> <span>Results &amp; Marks</span></button>
+      <button onclick="openAnalyticsScreen()" class="gold" style="flex:1;min-width:160px;padding:20px;display:flex;align-items:center;justify-content:center;gap:8px"><span>📈</span> <span>Analytics</span></button>
     </div>
     <p class="small" style="margin-top:10px">Questions &amp; Papers: add, bulk-add, blank-space, edit, tag difficulty, dedupe, A4 export, backups.<br>Results &amp; Marks: submissions table, edit marks, CSV export, release toggle.<br>Analytics: subject averages, pass rates, score distribution.</p>
 
@@ -836,9 +837,21 @@ function svgifyEmoji(root){
       var n=el.childNodes[i];
       if(n.nodeType===3 && re.test(n.nodeValue)){
         re.lastIndex=0;
-        var span=document.createElement('span');
-        span.innerHTML=n.nodeValue.replace(re,function(m){return twe(m.replace('\ufe0f',''));});
-        el.replaceChild(span,n);
+        var parts=n.nodeValue.split(re);
+        var frag=document.createDocumentFragment();
+        for(var p=0;p<parts.length;p++){
+          if(!parts[p]) continue;
+          if(p%2===1){
+            var ic=document.createElement('span');
+            ic.innerHTML=twe(parts[p].replace('\ufe0f',''));
+            frag.appendChild(ic.firstChild||ic);
+          } else {
+            var txtSpan=document.createElement('span');
+            txtSpan.textContent=parts[p];
+            frag.appendChild(txtSpan);
+          }
+        }
+        el.replaceChild(frag,n);
       }
     }
   });
@@ -1157,6 +1170,45 @@ function importQuestions(e){
   }catch(err){ toastErr("Import failed: "+err.message); } e.target.value=""; };
   reader.readAsText(file);
 }
+
+function generateAllTestQuestions(){
+  var targets={English:60,Physics:40,Chemistry:40,Biology:40,Mathematics:40,Literature:40,Government:40,CRS:40,History:40,Economics:40,Commerce:40,Accounting:40};
+  var diffs=["easy","medium","hard"];
+  var letters=["A","B","C","D"];
+  var bank=normalizeBank(getCustomBank());
+  var addedTotal=0;
+  Object.keys(targets).forEach(function(subj){
+    if(!bank[subj]) bank[subj]=[];
+    var need=targets[subj];
+    var startNum=bank[subj].length+1;
+    for(var i=startNum;i<=need;i++){
+      var ansIdx=i%4;
+      var opts=[0,1,2,3].map(function(idx){
+        return idx===ansIdx ? ("Correct Answer ("+letters[idx]+")") : ("Option "+letters[idx]+" for "+subj+" #"+i);
+      });
+      bank[subj].push({
+        id:uid(),
+        q:"[TEST "+subj+" Q"+i+"] Sample question #"+i+" for "+subj+" — select "+letters[ansIdx]+".",
+        opts:opts,
+        ans:ansIdx,
+        diff:diffs[i%3],
+        byTeacher:true,
+        created:Date.now()+addedTotal
+      });
+      addedTotal++;
+    }
+  });
+  if(!saveCustomBank(bank)) return;
+  renderBankCounts();
+  renderTeacher();
+  updatePoolInfo();
+  if(addedTotal>0){
+    toastOk("Added "+addedTotal+" test questions across all 12 subjects and synced!");
+  } else {
+    toastInfo("All subjects already have enough test/saved questions.");
+  }
+}
+
 function runSelfTest(){
   try{
     var checks=[];

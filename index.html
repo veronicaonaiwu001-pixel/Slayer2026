@@ -625,7 +625,7 @@ var DB_KEYS={
       dot.style.background='var(--green)'; text.textContent='Synced';
       setTimeout(function(){ badge.classList.add('hidden'); },2000);
     } else {
-      dot.style.background='var(--amber)'; text.textContent='Offline — saved locally';
+      dot.style.background='var(--amber)'; text.textContent='Not connected';
       badge.classList.remove('hidden');
     }
   });
@@ -661,7 +661,7 @@ var DB={
       var q=localGet(DB_PENDING_KEY,{}); if(q[path]){ delete q[path]; localSet(DB_PENDING_KEY,q); }
     }).catch(function(){
       dbQueuePending(path,val);
-      toastWarn("Saved locally — will sync to the cloud once back online.");
+      toastWarn("Cloud sync unavailable right now. Check your connection and retry.");
     });
   },
   pullAll:function(){
@@ -1384,39 +1384,68 @@ var startExamInFlight=false;
 function startExam(){
   clearStartError();
   if(examActive||startExamInFlight) return;
-  if(!isLocalFlagOn('jamb_questions_visible')){ showStartError("Exam is closed. Go to Teacher Dashboard and switch ON 'Allow students to see questions (exam open)'."); return; }
-  var name=document.getElementById('name').value.trim(); var dept=document.getElementById('dept').value; var picked=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
-  if(!name){ showStartError("Please enter your full name."); flagField('name'); return; }
-  if(!dept){ showStartError("Please select your department."); flagField('dept'); return; }
-  if(picked.length!==3){ showStartError("Pick exactly 3 subjects (you picked "+picked.length+")."); return; }
-
-  var phone=cleanPhone(document.getElementById('phone').value.trim());
-  if(!phone||phone.length<10){ showStartError("Enter a valid phone number (e.g. 08031234567)."); flagField('phone'); return; }
-  var used=safeParse('jamb_used_phones',[]);
-  if(used.indexOf(phone)>-1){ var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher."; showStartError("This phone number has already taken this exam."); flagField('phone'); return; }
-  var missing=[];
-  if(getCount("English")<60) missing.push("English needs "+(60-getCount("English"))+" more (has "+getCount("English")+"/60)");
-  picked.forEach(function(s){ if(getCount(s)<40) missing.push(s+" needs "+(40-getCount(s))+" more (has "+getCount(s)+"/40)"); });
-  if(missing.length){ showStartError("Not enough questions yet: "+missing.join("; ")+". Tap 'Seed Test Questions (All Subjects)' in Teacher Dashboard."); return; }
-
+  var btn=document.getElementById('startBtn');
   startExamInFlight=true;
-  DB.claimPhone(phone).then(function(claimed){
-    startExamInFlight=false;
-    if(!claimed){
-      var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText="⛔ This phone has already taken this exam. Contact your teacher.";
-      showStartError("This phone number has already been used for this exam."); flagField('phone');
-      var localUsed=safeParse('jamb_used_phones',[]); if(localUsed.indexOf(phone)===-1){ localUsed.push(phone); safeSet('jamb_used_phones',localUsed); }
-      return;
+  if(btn){btn.disabled=true;btn.textContent='Checking questions…';}
+  // Refresh the shared bank and exam-open flag before validating. This avoids
+  // students using a stale local cache immediately after the teacher saves.
+  var refresh=fbReady?Promise.all([
+    fbDb.ref('jamb_custom_bank').once('value'),
+    fbDb.ref('jamb_questions_visible').once('value')
+  ]).then(function(snaps){
+    var bankVal=snaps[0].val();
+    if(bankVal!==null&&bankVal!==undefined) localSet('jamb_custom_bank',bankVal);
+    var visibleVal=snaps[1].val();
+    if(visibleVal!==null&&visibleVal!==undefined) setFlagLocal('jamb_questions_visible',isFlagOn(visibleVal));
+  }).catch(function(err){
+    console.warn('Cloud refresh before exam start failed:',err);
+    // Continue with last cached data, but don't silently misrepresent it.
+    toastWarn('Could not refresh from cloud. Using the questions currently loaded.');
+  }):Promise.resolve();
+  refresh.then(function(){
+    var name=document.getElementById('name').value.trim();
+    var dept=document.getElementById('dept').value;
+    var picked=[].slice.call(document.querySelectorAll('#subjectChecks input:checked')).map(function(e){return e.value;});
+    if(!isLocalFlagOn('jamb_questions_visible')){ showStartError("Exam is closed. Go to Teacher Dashboard and switch ON 'Allow students to see questions (exam open)'."); return; }
+    if(!name){ showStartError('Please enter your full name.'); flagField('name'); return; }
+    if(!dept){ showStartError('Please select your department.'); flagField('dept'); return; }
+    if(picked.length!==3){ showStartError('Pick exactly 3 subjects (you picked '+picked.length+').'); return; }
+    var phone=cleanPhone(document.getElementById('phone').value.trim());
+    if(!phone||phone.length<10){ showStartError('Enter a valid phone number (e.g. 08031234567).'); flagField('phone'); return; }
+    var used=safeParse('jamb_used_phones',[]);
+    if(used.indexOf(phone)>-1){
+      var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText='⛔ This phone has already taken this exam. Contact your teacher.';
+      showStartError('This phone number has already taken this exam.'); flagField('phone'); return;
     }
-    myName=name; myPhone=phone; myDept=dept; mySubjects=["English"].concat(picked); examMode="exam";
-    examQuestions=[].concat(pickFromBank("English",60),pickFromBank(picked[0],40),pickFromBank(picked[1],40),pickFromBank(picked[2],40));
-    if(examQuestions.length!==180){ showStartError("Exam setup error: got "+examQuestions.length+" questions instead of 180."); return; }
-    answers=Array(examQuestions.length).fill(null); flagged=Array(examQuestions.length).fill(false); current=0; endTime=Date.now()+EXAM_MINUTES*60*1000; examActive=true;
-    document.getElementById('loginPage').classList.add('hidden'); document.getElementById('examPage').classList.remove('hidden'); document.getElementById('timer').classList.remove('hidden');
-    document.getElementById('welcome').innerHTML="Candidate: <b style='color:var(--ink)'>"+escapeHtml(name)+"</b> · Dept: <b style='color:var(--ink)'>"+escapeHtml(dept)+"</b> · Subjects: <b style='color:var(--ink)'>"+escapeHtml(mySubjects.join(", "))+"</b>";
-    document.getElementById('submitBtn').textContent="Submit Exam";
-    renderTabs(); renderQ(); startTimer(); saveProgress();
-    toastOk("Exam started — good luck, "+name.split(" ")[0]+"!");
+    var missing=[];
+    if(getCount('English')<60) missing.push('English needs '+(60-getCount('English'))+' more (has '+getCount('English')+'/60)');
+    picked.forEach(function(sub){if(getCount(sub)<40) missing.push(sub+' needs '+(40-getCount(sub))+' more (has '+getCount(sub)+'/40)');});
+    if(missing.length){showStartError('Not enough questions yet: '+missing.join('; ')+'. Add the missing questions in Teacher Dashboard.');return;}
+
+    var phoneClaim=fbReady?DB.claimPhone(phone):Promise.resolve(used.indexOf(phone)===-1);
+    return phoneClaim.then(function(claimed){
+      if(!claimed){
+        var b=document.getElementById('blockedMsg'); b.classList.remove('hidden'); b.innerText='⛔ This phone has already taken this exam. Contact your teacher.';
+        showStartError('This phone number has already been used for this exam.'); flagField('phone');
+        var localUsed=safeParse('jamb_used_phones',[]); if(localUsed.indexOf(phone)===-1){localUsed.push(phone);safeSet('jamb_used_phones',localUsed);}
+        return;
+      }
+      myName=name; myPhone=phone; myDept=dept; mySubjects=['English'].concat(picked); examMode='exam';
+      examQuestions=[].concat(pickFromBank('English',60),pickFromBank(picked[0],40),pickFromBank(picked[1],40),pickFromBank(picked[2],40));
+      if(examQuestions.length!==180){showStartError('Exam setup error: got '+examQuestions.length+' questions instead of 180.');return;}
+      answers=Array(examQuestions.length).fill(null); flagged=Array(examQuestions.length).fill(false); current=0; endTime=Date.now()+EXAM_MINUTES*60*1000; examActive=true;
+      document.getElementById('loginPage').classList.add('hidden'); document.getElementById('examPage').classList.remove('hidden'); document.getElementById('timer').classList.remove('hidden');
+      document.getElementById('welcome').innerHTML='Candidate: <b style="color:var(--ink)">'+escapeHtml(name)+'</b> · Dept: <b style="color:var(--ink)">'+escapeHtml(dept)+'</b> · Subjects: <b style="color:var(--ink)">'+escapeHtml(mySubjects.join(', '))+'</b>';
+      document.getElementById('submitBtn').textContent='Submit Exam';
+      renderTabs(); renderQ(); startTimer(); saveProgress();
+      toastOk('Exam started — good luck, '+name.split(' ')[0]+'!');
+    });
+  }).catch(function(err){
+    console.error('startExam failed:',err);
+    showStartError('Could not start the exam. Please try again. '+(err&&err.message?err.message:''));
+  }).finally(function(){
+    startExamInFlight=false;
+    if(btn){btn.disabled=false;btn.textContent='Start UTME Exam →';}
   });
 }
 function startTimer(){
